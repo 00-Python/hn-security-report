@@ -1,89 +1,122 @@
-# HN Security Report
+# HN Security Report (`hns`)
 
-Scan Hacker News for security-related content in any timeframe. Queries the [HN Algolia API](https://hn.algolia.com/api) with 6 keyword groups covering vulnerabilities, exploits, breaches, disclosure research, infrastructure security, and broad catch-all terms. Deduplicates, classifies by severity (critical/high/medium/low), and generates terminal and markdown reports.
+Scan Hacker News for security-related content in any timeframe. 38 targeted keyword queries cover CVEs, exploits, ransomware, breaches, zero-days, threat actors, infrastructure vulns, and more. Deduplicates, classifies by severity, and generates terminal + markdown + JSON reports.
 
-**Zero dependencies** — stdlib only.
+**Zero dependencies — stdlib only.** Concurrent by default.
 
 ## Quick Start
 
 ```bash
-# Last 7 days (default)
-python main.py
+# Install
+pip install --break-system-packages -e .
+hns --install        # Write default config to ~/.config/hns/
 
-# Specific date range
-python main.py -s 2026-06-01 -e 2026-06-14
+# Basic usage
+hns                              # Last 7 days, terminal output
+hns -d 2026-05-01                # Since May 1
+hns -s 2026-05-01 -e 2026-05-31  # Specific month
+hns -d 2026-05-01 -o report.md   # Markdown export
+hns -d 2026-05-01 -o data.json   # JSON export
 
-# Since a date (shorthand)
-python main.py -d 2026-06-01
+# Performance tuning
+hns -d 2026-05-01 --threads 10   # 10 concurrent API requests
+hns -d 2026-05-01 --no-cache     # Skip cache, always fetch fresh
+hns --cache-stats                # Show cache size/hits
 
-# Write markdown report
-python main.py -d 2026-06-01 -o report.md
+# Filtering
+hns -m 5                         # Only stories with 5+ points
+hns --min-comments 10            # Only stories with 10+ comments
+hns --exclude "bitcoin,crypto"   # Exclude keyword matches
+hns --enrich                     # Fetch live HN comment counts
 
-# Export JSON
-python main.py -d 2026-06-01 -o results.json --json
-
-# Only stories with 10+ points
-python main.py -d 2026-06-01 -m 10
-
-# Enrich with live HN comment counts
-python main.py -d 2026-06-01 --enrich
-
-# Show story text snippets in terminal
-python main.py -d 2026-06-01 --text
+# Output control
+hns --text                       # Show story snippets in terminal
+hns --max-show 100              # Show up to 100 stories
+hns --summary-only              # Just the stats, no story list
 ```
 
 ## How It Works
 
-1. **Query groups** — 6 keyword batches targeting different security domains:
-   - `cve-vuln`: CVE IDs, vulnerability types, exploit classes
-   - `exploit-attack`: Active exploitation, PoCs, attack techniques
-   - `breach-threat`: Data breaches, ransomware, threat actors
-   - `disclosure-research`: Bug bounties, responsible disclosure, security research
-   - `infra-network`: Network attacks, protocol vulnerabilities, server CVEs
-   - `broad-catch`: General infosec/cybersecurity stories
+**38 keyword queries** in 7 categories, each 1-4 tightly-related terms (Algolia uses AND semantics):
 
-2. **Deduplication** — merged by HN object ID across all query groups
+| Category | Queries | Examples |
+|----------|---------|----------|
+| CVE / Vuln | 4 | `CVE`, `vulnerability`, `"critical vulnerability" RCE`, `"zero day" 0day` |
+| Exploitation | 8 | `exploit`, `RCE`, `"SQL injection" XSS CSRF`, `"container escape"` |
+| Threat Intel | 8 | `ransomware`, `breach`, `"supply chain attack"`, `APT`, `backdoor` |
+| Infra / Network | 8 | `"kernel vulnerability"`, `OpenSSL libcurl`, `"BGP hijack"`, `DDoS` |
+| Disclosure | 4 | `"bug bounty"`, `"security research"`, `"cloud security"`, `"iOS vulnerability"` |
+| Advisories | 3 | `"security patch"`, `"emergency patch"`, `CISA "known exploited"` |
+| Broad Catch | 3 | `infosec cybersecurity`, `hacked compromised`, `"cryptographic attack"` |
 
-3. **Classification** — per-result severity (critical/high/medium/low) and category based on keyword matching in title + story text
+**Concurrent execution** — ThreadPoolExecutor with configurable thread count. 10 threads = ~10x faster than sequential.
 
-4. **Report** — terminal output grouped by severity, plus optional markdown/JSON export
+**Disk caching** — API responses cached to `~/.cache/hns/` with configurable TTL. Second scan on same date range is nearly instant.
 
-## Options
+**Retry logic** — Automatic retry with exponential backoff on HTTP errors (3 retries by default, 429 handling with backoff).
 
-| Flag | Description |
-|------|-------------|
-| `-s, --start DATE` | Start date (YYYY-MM-DD). Default: 7 days ago |
-| `-e, --end DATE` | End date (YYYY-MM-DD). Default: today |
-| `-d, --since DATE` | Shorthand: set start, end = today |
-| `-o, --output PATH` | Write report to file (.md or .json) |
-| `--json` | Force JSON output format |
-| `-m, --min-points N` | Minimum HN points (default: 1) |
-| `--max N` | Max total results (default: 2000) |
-| `--max-show N` | Max stories in terminal (default: 50) |
-| `--enrich` | Fetch live comment counts from HN API |
-| `--text` | Show story text snippets in terminal |
-| `-q, --quiet` | Suppress progress logging |
-| `--summary-only` | Only print summary, skip story list |
+**Severity classification** — Keyword-based scoring into critical/high/medium/low with categories (vuln/exploit/threat/patch/disclosure).
 
-## API Limits
+## Configuration
 
-Uses the public [HN Algolia Search API](https://hn.algolia.com/api). Be polite — the scanner has built-in 600ms delays between requests. A full 7-day scan makes ~30 API calls (6 query groups × up to 5 pages each).
+```bash
+hns --install   # Creates ~/.config/hns/config.yaml
+```
 
-For enrichment (`--enrich`), it hits the [HN Firebase API](https://github.com/HackerNews/API) once per result (50ms delay between requests).
+```yaml
+scanner:
+  hits_per_page: 200
+  max_pages_per_query: 5
+  request_delay: 0.6       # Delay between page requests
+  concurrent_requests: 5    # Thread pool size
+  timeout: 15               # HTTP timeout seconds
+  retries: 3                # Retry count on failure
+
+output:
+  min_points: 1
+  max_show: 50
+  max_results: 2000
+
+cache:
+  enabled: true
+  dir: ~/.cache/hns
+  ttl_hours: 24
+
+filters:
+  exclude_domains: "example.com,foo.org"
+  exclude_keywords: "crypto,bitcoin,nft"
+
+extra_queries:
+  my-org: "MyCompany MyProduct vulnerability"
+```
+
+## Commands
+
+```
+hns [options]                Run a security scan
+hns --install                Write default config
+hns --clear-cache            Clear all cached API responses
+hns --clear-cache-older 48   Clear cache entries older than 48 hours
+hns --cache-stats            Show cache directory size and file count
+```
 
 ## Project Structure
 
 ```
 hn-security-report/
-├── main.py              # Entry point: python main.py
+├── pyproject.toml        # Package metadata + console_scripts entry point
+├── main.py               # Shebang entry: ./main.py -d 2026-06-01
 ├── hns/
-│   ├── __init__.py
-│   ├── __main__.py      # Entry point: python -m hns
-│   ├── cli.py           # Argparse CLI
-│   ├── scanner.py       # Core search + dedup logic
-│   ├── keywords.py      # Query groups + severity classification
-│   └── report.py        # Terminal + markdown report formatting
+│   ├── cli.py            # Argparse CLI (200+ lines, all flags)
+│   ├── scanner.py        # Core engine: concurrent search, caching, retries
+│   ├── keywords.py       # 38 query definitions + severity classifier
+│   ├── report.py         # Terminal color + markdown + JSON output
+│   ├── config.py         # YAML-free config loader (~/.config/hns/config.yaml)
+│   └── cache.py          # JSON-file disk cache with TTL
 ├── README.md
-├── requirements.txt     # Empty (stdlib only)
 └── .gitignore
 ```
+
+## API Limits
+
+Uses the public [HN Algolia API](https://hn.algolia.com/api). With caching enabled, repeated scans of the same date range hit disk instead of the network. A fresh 30-day scan makes ~190 API calls (38 queries × up to 5 pages), completing in 10-15 seconds with 10 threads.

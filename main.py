@@ -1,12 +1,13 @@
+#!/usr/bin/env python3
 """hn-security-report — scan Hacker News for security content.
 
 Usage:
-    python main.py [options]
-    python -m hns [options]
+    ./main.py -d 2026-06-01
+    python3 main.py -d 2026-06-01 -o report.md
 """
 
-from hns.cli import main
 import sys
+from hns.cli import main
 
 if __name__ == "__main__":
     sys.exit(main())
