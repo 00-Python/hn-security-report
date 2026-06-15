@@ -5,3 +5,5 @@ __pycache__/
 .DS_Store
 *.md.tmp
 .hermes/
+report.md
+*.json
