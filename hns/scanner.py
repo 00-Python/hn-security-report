@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 import json
 
-from .keywords import classify_hit, QUERY_GROUPS
+from .keywords import classify_hit, QUERIES
 
 log = logging.getLogger(__name__)
 
@@ -170,7 +170,7 @@ def enrich_with_comments(results: list[HNResult]) -> None:
 def scan(
     start_date: str,
     end_date: str,
-    query_groups: list[tuple[str, str]] | None = None,
+    queries: list[tuple[str, str]] | None = None,
     enrich: bool = False,
     min_points: int = 0,
     max_results: int = 2000,
@@ -180,11 +180,11 @@ def scan(
     Args:
         start_date: ISO date string, e.g. "2026-06-01"
         end_date: ISO date string, e.g. "2026-06-15"
-        query_groups: Optional list of (name, query_string) tuples.
-                      Uses default QUERY_GROUPS if not provided.
+        queries: Optional list of (name, query_string) tuples.
+                 Uses default QUERIES if not provided.
         enrich: If True, enrich each result via HN Firebase API.
         min_points: Filter out results below this point threshold.
-        max_results: Cap total results (deduplicated across groups).
+        max_results: Cap total results (deduplicated across queries).
 
     Returns:
         List of HNResult objects, sorted by points desc.
@@ -197,19 +197,19 @@ def scan(
     start_ts = int(start_dt.timestamp())
     end_ts = int(end_dt.timestamp())
 
-    groups = query_groups if query_groups is not None else QUERY_GROUPS
+    qlist = queries if queries is not None else QUERIES
 
     log.info(
-        "Scanning HN from %s to %s (%d query groups)...",
-        start_date, end_date, len(groups),
+        "Scanning HN from %s to %s (%d queries)...",
+        start_date, end_date, len(qlist),
     )
 
     all_results: dict[str, HNResult] = {}
 
-    for name, query in groups:
-        log.info("  Group '%s': searching...", name)
+    for name, query in qlist:
+        log.info("  Query '%s': searching...", name)
         group_results = search_group(query, start_ts, end_ts, group_name=name)
-        log.info("  Group '%s': %d raw results", name, len(group_results))
+        log.info("  Query '%s': %d raw results", name, len(group_results))
 
         for r in group_results:
             if r.object_id not in all_results:
