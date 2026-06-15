@@ -1,0 +1,2 @@
+# Zero external dependencies — stdlib only.
+# The HN Algolia API is queried via urllib.
